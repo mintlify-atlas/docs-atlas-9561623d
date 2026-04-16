@@ -1,0 +1,59 @@
+---
+title: "Embedded browser: guides, AI catalog, and resources"
+description: "Access Notion guides, the NVIDIA NGC AI Catalog, and BizonROS automotive build resources through the built-in Chromium browser — no separate browser needed."
+---
+
+Four of the six tabs in Bizon App open a full embedded browser powered by QtWebEngine (Chromium). You get a curated set of destinations — setup guides, technical support docs, the NVIDIA AI Catalog, and the BizonROS automotive build page — without switching to an external browser. A lightweight navigation bar with back, forward, reload, and home controls sits just below the top bar whenever a browser tab is active.
+
+## Browser destinations
+
+<CardGroup cols={2}>
+  <Card title="Home" icon="house" href="https://bizonbizon.notion.site/Getting-Started-Guide-6956f7a535ed44bdb4ee77e61a88aad5?pvs=4">
+    The Bizon Getting Started Guide hosted on Notion. Opens automatically when you launch the app. Covers initial workstation setup and first-run configuration.
+  </Card>
+  <Card title="Guides" icon="book-open" href="https://www.notion.so/bizonbizon/Bizon-Technical-Support-Portal-a1201a84f86b4797982e06d360351f54">
+    The Bizon Technical Support Portal. A Notion workspace with in-depth guides for hardware configuration, software setup, and common troubleshooting workflows.
+  </Card>
+  <Card title="AI Catalog" icon="grid-2" href="https://catalog.ngc.nvidia.com/?filters=&orderBy=scoreDESC&query=">
+    The NVIDIA NGC AI Catalog. Browse and search container images, pre-trained models, Helm charts, and SDKs optimized for NVIDIA GPUs.
+  </Card>
+  <Card title="BizonROS" icon="car" href="https://build.nvidia.com/explore/automotive">
+    NVIDIA's automotive AI build page. Explore foundation models and reference applications for autonomous vehicle and robotics workloads.
+  </Card>
+</CardGroup>
+
+## Navigation bar
+
+When any browser tab is active (Home, Guides, AI Catalog, or BizonROS), a navigation bar appears below the top bar with four controls:
+
+| Button | Action |
+|---|---|
+| ◀ Back | Navigate to the previous page in history |
+| ▶ Forward | Navigate to the next page in history |
+| ⟳ Reload | Refresh the current page |
+| ⌂ Home | Return to the **Home** tab (Getting Started Guide) |
+
+The right side of the navigation bar shows the domain name of the currently loaded page for quick orientation.
+
+<Note>
+  The navigation bar is hidden when the **Support** (AI chat) or **Evaluate** tabs are active. It reappears as soon as you switch back to a browser tab.
+</Note>
+
+## How tab switching works
+
+Switching between browser tabs does not reload the page. The embedded browser maintains a single `WebEngineView` instance — switching tabs simply loads the new URL into the shared view. If you navigate within a tab (for example, following a link inside the NVIDIA NGC Catalog), that navigation is preserved in the browser history and accessible with the back button.
+
+<Tip>
+  Links that would normally open in a new browser window are redirected into the same embedded view, keeping everything within the app.
+</Tip>
+
+## Browser capabilities
+
+The embedded browser runs with a standard Chrome 120 user agent and has the following settings enabled:
+
+- JavaScript
+- Plugins
+- Remote URL access from local content
+- DNS prefetching for faster page loads
+
+These settings ensure that Notion pages and the NVIDIA catalog render correctly, including interactive content like embedded databases and catalog search filters.

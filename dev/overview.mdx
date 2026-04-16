@@ -1,0 +1,161 @@
+---
+title: "Architecture overview: Bizon App desktop"
+description: "How the Python PySide6 backend and QML frontend connect, the directory layout, entry point, environment variables, and end-to-end data flow."
+---
+
+Bizon App is a Qt 6 desktop application built on two cooperating layers: a Python backend that owns all network I/O and business logic, and a QML frontend that owns layout, theming, and user interaction. The two layers communicate exclusively through PySide6's QObject signal/slot mechanism — QML never calls the Bizon API directly, and the Python classes never manipulate UI elements directly. This strict separation keeps the UI reactive and the backend testable.
+
+## Directory structure
+
+```
+bizon_app_v2/
+├── main.py                    # App entry point
+├── backend/
+│   ├── chat_handler.py        # AI chat backend (Ollama/Claude, system prompt, model selection)
+│   ├── eval_handler.py        # Side-by-side model comparison
+│   └── updater.py             # GitHub update mechanism (git pull in background thread)
+├── qml/
+│   ├── Main.qml               # Root window, top bar, tab navigation
+│   ├── components/
+│   │   ├── Theme.qml          # Singleton theme (dark/light palettes, colors, typography)
+│   │   ├── AssistantMessage.qml # Rich markdown-to-HTML renderer for AI responses
+│   │   ├── UserMessage.qml    # User message bubble
+│   │   ├── CommandRow.qml     # Tool execution status row
+│   │   ├── StatusBubble.qml   # Loading/thinking indicator
+│   │   ├── ErrorBubble.qml    # Error display
+│   │   ├── UsageLine.qml      # Token usage summary
+│   │   ├── TabButton.qml      # Top bar tab button
+│   │   ├── NavButton.qml      # Browser navigation button
+│   │   ├── PromptEditor.qml   # System prompt editor (admin only)
+│   │   └── qmldir             # QML module registration
+│   └── views/
+│       ├── ChatView.qml       # Chat interface with message list and input
+│       ├── BrowserView.qml    # Embedded Chromium web view
+│       ├── EvalView.qml       # Side-by-side model evaluation
+│       └── qmldir             # QML module registration
+├── system_prompt.md           # AI system prompt (sent with every request)
+├── bizon-app.png              # App icon (512×512)
+├── requirements.txt           # Python dependencies
+└── .gitignore
+```
+
+## Entry point: main.py
+
+`main.py` is the sole entry point. It performs four jobs before handing control to the Qt event loop:
+
+<Steps>
+  <Step title="Set environment variables">
+    Three variables are set with `os.environ.setdefault` **before** any Qt import so that Qt picks them up during initialization.
+
+    ```python
+    os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
+    os.environ.setdefault(
+        "QTWEBENGINE_CHROMIUM_FLAGS",
+        "--disable-vulkan --enable-gpu-rasterization --enable-native-gpu-memory-buffers"
+    )
+    os.environ.setdefault("QT_OPENGL", "desktop")
+    ```
+
+    | Variable | Value | Purpose |
+    |---|---|---|
+    | `QSG_RHI_BACKEND` | `opengl` | Forces OpenGL; avoids a slow Vulkan software fallback on NVIDIA GPUs |
+    | `QTWEBENGINE_CHROMIUM_FLAGS` | see above | Disables Vulkan in Chromium, enables GPU rasterization |
+    | `QT_OPENGL` | `desktop` | Selects desktop (non-ES) OpenGL context |
+  </Step>
+
+  <Step title="Initialize QtWebEngine">
+    `QtWebEngineQuick.initialize()` must be called before `QGuiApplication` is created.
+
+    ```python
+    from PySide6.QtWebEngineQuick import QtWebEngineQuick
+    QtWebEngineQuick.initialize()
+    ```
+  </Step>
+
+  <Step title="Register Python types for QML">
+    All three backend classes are registered into the `BizonBackend 1.0` QML module. This makes them available as native QML types anywhere in the QML tree.
+
+    ```python
+    qmlRegisterType(ChatHandler,  "BizonBackend", 1, 0, "ChatHandler")
+    qmlRegisterType(EvalHandler,  "BizonBackend", 1, 0, "EvalHandler")
+    qmlRegisterType(AppUpdater,   "BizonBackend", 1, 0, "AppUpdater")
+    ```
+  </Step>
+
+  <Step title="Load Main.qml">
+    A `QQmlApplicationEngine` loads `qml/Main.qml`. The `qml/` directory is added as an import path so that `import "components"` and `import "views"` resolve correctly relative to the QML root.
+
+    ```python
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(qml_dir)
+    engine.load(QUrl.fromLocalFile(qml_file))
+    ```
+  </Step>
+</Steps>
+
+## The Python–QML bridge
+
+Python classes become QML types through `qmlRegisterType`. Inside `Main.qml` those types are instantiated as ordinary QML objects:
+
+```qml
+import BizonBackend 1.0
+
+ChatHandler  { id: chatHandler  }
+EvalHandler  { id: evalHandler  }
+AppUpdater   { id: appUpdater   }
+```
+
+QML calls Python **slots** to trigger actions (e.g. `chatHandler.sendMessage(text)`), and Python emits **signals** to push data back to QML (e.g. `assistantMessageAdded`). QML connects to those signals with `Connections { target: chatHandler; function onAssistantMessageAdded(text) { … } }`. There is no shared mutable state between the two layers.
+
+## End-to-end chat data flow
+
+The sequence below describes what happens from the moment a user presses **Send** to the moment the AI response appears in the chat list.
+
+```
+User types in QML TextInput
+        │
+        ▼
+chatHandler.sendMessage(text)          ← QML calls Python slot
+        │
+        ▼
+ChatHandler._fire_request()
+  POST http://localhost:4000/api/diagnostic/chat
+  Body: { messages, backend, model*, sudoPassword*, systemPrompt* }
+        │
+        ▼  (NDJSON stream)
+ChatHandler._on_ready_read()
+  Parses newline-delimited JSON events:
+  ┌──────────────┬───────────────────────────────────────────┐
+  │ type         │ Python action                             │
+  ├──────────────┼───────────────────────────────────────────┤
+  │ status       │ emit statusChanged(message)               │
+  │ command      │ emit commandStarted(command, iteration)   │
+  │ command_done │ emit commandFinished(command, duration, …)│
+  │ result       │ emit assistantMessageAdded(content)       │
+  │              │ emit usageInfo(summary)                   │
+  │ error        │ emit errorOccurred(error)                 │
+  └──────────────┴───────────────────────────────────────────┘
+        │
+        ▼
+QML Connections in ChatView.qml
+  Appends the correct delegate type to chatModel ListModel
+        │
+        ▼
+ListView delegate renders UserMessage / AssistantMessage /
+CommandRow / StatusBubble / ErrorBubble / UsageLine
+```
+
+<Note>
+  `model` is only included in the request body when the backend is `"ollama"`. For Claude, the server selects the model from its own configuration.
+</Note>
+
+## Dive deeper
+
+<CardGroup cols={2}>
+  <Card title="Python backend classes" icon="code" href="/dev/backend">
+    Signals, properties, and slots for ChatHandler, EvalHandler, and AppUpdater.
+  </Card>
+  <Card title="QML components" icon="layout-panel-left" href="/dev/qml-components">
+    Views, UI components, module registration, and import patterns.
+  </Card>
+</CardGroup>

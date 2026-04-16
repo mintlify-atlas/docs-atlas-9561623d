@@ -1,0 +1,273 @@
+---
+title: "Adding components, backends, and views to Bizon App"
+description: "Step-by-step workflows for creating new QML components, registering Python backend classes, and adding new tab views to Bizon App."
+---
+
+The Bizon App is built on a clear separation between the QML UI layer and the Python backend. QML components live in `qml/components/` and are declared in a `qmldir` module registry; Python classes are `QObject` subclasses registered with `qmlRegisterType` in `main.py`; and new tabs are driven by `tabModel` in `Main.qml` with corresponding views in `qml/views/`. Each workflow below is independent — you can add a component, a backend class, or a new tab without touching the others.
+
+<Tabs>
+
+<Tab title="New QML component">
+
+Use this workflow to create a reusable visual element (button, message bubble, status indicator, etc.) that other QML files can import.
+
+<Steps>
+
+<Step title="Create the .qml file">
+
+Add your file to `qml/components/`. Follow the naming convention of existing components — PascalCase, descriptive:
+
+```bash
+touch qml/components/MyWidget.qml
+```
+
+A minimal component skeleton:
+
+```qml
+import QtQuick
+import QtQuick.Controls
+import "."   // gives access to Theme singleton
+
+Item {
+    id: root
+    width: 200
+    height: 48
+
+    // Your component content here
+    Text {
+        anchors.centerIn: parent
+        text: "My Widget"
+        color: Theme.textPrimary
+        font.pixelSize: 14
+    }
+}
+```
+
+</Step>
+
+<Step title="Register it in qmldir">
+
+Open `qml/components/qmldir` and add a line for your new component. The format is `ComponentName version File.qml`:
+
+```
+module components
+singleton Theme 1.0 Theme.qml
+TabButton 1.0 TabButton.qml
+NavButton 1.0 NavButton.qml
+UserMessage 1.0 UserMessage.qml
+AssistantMessage 1.0 AssistantMessage.qml
+CommandRow 1.0 CommandRow.qml
+StatusBubble 1.0 StatusBubble.qml
+ErrorBubble 1.0 ErrorBubble.qml
+UsageLine 1.0 UsageLine.qml
+PromptEditor 1.0 PromptEditor.qml
+MyWidget 1.0 MyWidget.qml
+```
+
+</Step>
+
+<Step title="Use the component in any QML file">
+
+Any QML file that includes `import "components"` (or `import "."` when already inside `qml/components/`) can use your component by its registered name:
+
+```qml
+import QtQuick
+import "components"
+
+Item {
+    MyWidget {
+        id: myWidget
+        anchors.centerIn: parent
+    }
+}
+```
+
+</Step>
+
+</Steps>
+
+</Tab>
+
+<Tab title="New Python backend class">
+
+Use this workflow to expose Python logic — API calls, file I/O, subprocess execution, signals — to QML.
+
+<Steps>
+
+<Step title="Create the class in backend/">
+
+Subclass `QObject` and use `@Slot` / `Signal` to define the interface QML can call and observe:
+
+```python
+# backend/my_handler.py
+from PySide6.QtCore import QObject, Signal, Slot
+
+class MyHandler(QObject):
+    resultReady = Signal(str)   # emitted from Python, received in QML
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+    @Slot(str)
+    def doSomething(self, value: str):
+        # Your logic here
+        processed = value.upper()
+        self.resultReady.emit(processed)
+```
+
+</Step>
+
+<Step title="Register the class in main.py">
+
+Import your class and call `qmlRegisterType` before the QML engine loads. Follow the existing pattern:
+
+```python
+from backend.chat_handler import ChatHandler
+from backend.eval_handler import EvalHandler
+from backend.updater import AppUpdater
+from backend.my_handler import MyHandler      # add this
+
+# Register Python types for QML
+qmlRegisterType(ChatHandler, "BizonBackend", 1, 0, "ChatHandler")
+qmlRegisterType(EvalHandler, "BizonBackend", 1, 0, "EvalHandler")
+qmlRegisterType(AppUpdater, "BizonBackend", 1, 0, "AppUpdater")
+qmlRegisterType(MyHandler, "BizonBackend", 1, 0, "MyHandler")   # add this
+```
+
+The arguments are: `(PythonClass, "QML module name", major, minor, "QML type name")`.
+
+</Step>
+
+<Step title="Use the class in QML">
+
+Import the `BizonBackend` module and instantiate your type as a QML object. You can connect to its signals and call its slots directly:
+
+```qml
+import QtQuick
+import BizonBackend 1.0
+
+Item {
+    MyHandler {
+        id: myHandler
+        onResultReady: function(result) {
+            console.log("Got result:", result)
+        }
+    }
+
+    // Call a slot from anywhere in QML
+    Component.onCompleted: {
+        myHandler.doSomething("hello")
+    }
+}
+```
+
+</Step>
+
+</Steps>
+
+</Tab>
+
+<Tab title="New tab / view">
+
+Use this workflow to add an entirely new tab to the top bar with its own full-screen view.
+
+<Steps>
+
+<Step title="Add an entry to tabModel in Main.qml">
+
+`tabModel` is a JavaScript array property near the top of `Main.qml`. Each entry controls the tab label and what content the `StackLayout` shows:
+
+```qml
+property var tabModel: [
+    { label: "Home",        url: "https://...", isChat: false },
+    { label: "Guides",      url: "https://...", isChat: false },
+    { label: "AI Catalog",  url: "https://...", isChat: false },
+    { label: "BizonROS",    url: "https://...", isChat: false },
+    { label: "Support",     url: "", isChat: true },
+    { label: "Evaluate",    url: "", isChat: false, isEval: true },
+    { label: "MyTab",       url: "", isChat: false, isMyTab: true }   // add this
+]
+```
+
+Use a new boolean flag (e.g. `isMyTab: true`) to distinguish your view in the `StackLayout`'s `currentIndex` expression.
+
+</Step>
+
+<Step title="Create the view file in qml/views/">
+
+```bash
+touch qml/views/MyView.qml
+```
+
+A minimal view skeleton:
+
+```qml
+import QtQuick
+import QtQuick.Layouts
+import "components"
+
+Item {
+    id: root
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 24
+
+        Text {
+            text: "My View"
+            font.pixelSize: 22
+            color: Theme.textPrimary
+        }
+    }
+}
+```
+
+</Step>
+
+<Step title="Register it in qml/views/qmldir">
+
+Open `qml/views/qmldir` and add your view:
+
+```
+MyView 1.0 MyView.qml
+```
+
+</Step>
+
+<Step title="Add your view to the StackLayout in Main.qml">
+
+The `StackLayout` in `Main.qml` switches pages by index. Update the `currentIndex` expression and add your view as a new child:
+
+```qml
+StackLayout {
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    currentIndex: {
+        var tab = root.tabModel[root.currentTab];
+        if (tab.isChat)   return 1;
+        if (tab.isEval)   return 2;
+        if (tab.isMyTab)  return 3;   // add this
+        return 0;
+    }
+
+    // Page 0: Browser
+    BrowserView { id: browserView }
+
+    // Page 1: Chat
+    ChatView { id: chatView; chatHandler: chatHandler }
+
+    // Page 2: Model Evaluation
+    EvalView { id: evalView; evalHandler: evalHandler }
+
+    // Page 3: My View
+    MyView { id: myView }             // add this
+}
+```
+
+</Step>
+
+</Steps>
+
+</Tab>
+
+</Tabs>

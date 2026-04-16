@@ -1,0 +1,131 @@
+---
+title: "Dark and light mode: how Bizon App's theme system works"
+description: "Toggle between dark and light modes from the top bar. Learn the color tokens defined in Theme.qml and how to change the default mode for all users."
+---
+
+Bizon App ships with a dark/light mode toggle in the top bar. Clicking the moon or sun icon flips the entire interface — backgrounds, text, borders, accents, and semantic colors all update instantly without a restart. The toggle is available to every user at any time.
+
+<Note>
+  The app defaults to **dark mode** on every launch. The selected mode is not saved between sessions; closing and reopening the app returns to dark mode unless you change the default in `Theme.qml`.
+</Note>
+
+## How the theme system works
+
+All color decisions are centralized in a single QML singleton: `qml/components/Theme.qml`. Every component in the app reads from this singleton rather than hardcoding colors. When `darkMode` flips from `true` to `false`, QML's property binding system automatically updates every bound color across the entire interface.
+
+```qml
+pragma Singleton
+import QtQuick
+
+QtObject {
+    property bool darkMode: true
+    // All other colors are derived from this single property
+}
+```
+
+Because `Theme.qml` is a `pragma Singleton`, there is exactly one instance shared across all QML files. Changing `darkMode` anywhere propagates immediately to every component.
+
+## Color tokens
+
+The following tokens are available to all QML components via `Theme.<tokenName>`.
+
+### Background tokens
+
+| Token | Dark value | Light value | Use |
+|-------|-----------|-------------|-----|
+| `bgPrimary` | `#0a0a0a` | `#ffffff` | Main window background |
+| `bgSecondary` | `#111111` | `#f5f5f5` | Panels and sidebars |
+| `bgTertiary` | `#1a1a1a` | `#e8e8e8` | Hover states and nested sections |
+| `bgCard` | `#151515` | `#f9f9f9` | Card surfaces |
+| `bgInput` | `#1e1e1e` | `#ffffff` | Text inputs and editable areas |
+| `bgHover` | `#222222` | `#e0e0e0` | Interactive element hover |
+| `bgElevated` | `#1c1c1c` | `#f0f0f0` | Elevated surfaces (modals, dropdowns) |
+
+### Text tokens
+
+| Token | Dark value | Light value | Use |
+|-------|-----------|-------------|-----|
+| `textPrimary` | `#f0f0f0` | `#1a1a1a` | Body text and headings |
+| `textSecondary` | `#a0a0a0` | `#555555` | Subtitles and secondary labels |
+| `textTertiary` | `#666666` | `#888888` | Placeholder text and hints |
+| `textMuted` | `#444444` | `#bbbbbb` | Disabled text and decorative elements |
+
+### Accent tokens
+
+| Token | Dark value | Light value | Use |
+|-------|-----------|-------------|-----|
+| `accent` | `#2196F3` | `#2196F3` | Primary interactive color (same in both modes) |
+| `accentLight` | `#64B5F6` | `#1E88E5` | Hover state for accent elements |
+| `accentDim` | `#1565C0` | `#90CAF9` | Backgrounds behind accent content |
+
+### Semantic tokens
+
+| Token | Dark value | Light value | Use |
+|-------|-----------|-------------|-----|
+| `success` | `#34c759` | `#2da44e` | Positive status, saved confirmations |
+| `error` | `#ff453a` | `#d1242f` | Errors and failures |
+| `warning` | `#ffd60a` | `#bf8700` | Caution states (e.g. unsaved changes indicator) |
+| `info` | `#5ac8fa` | `#0969da` | Informational callouts |
+
+### Border tokens
+
+| Token | Dark value | Light value | Use |
+|-------|-----------|-------------|-----|
+| `border` | `#222222` | `#d8d8d8` | Component borders and dividers |
+| `divider` | `#1e1e1e` | `#e5e5e5` | Hairline separators between sections |
+
+## Changing the default mode
+
+The startup mode is controlled by the `darkMode` property in `Theme.qml`:
+
+```qml
+property bool darkMode: true   // change to false for light mode default
+```
+
+To make light mode the default for all users:
+
+<Steps>
+  <Step title="Open Theme.qml">
+    ```bash
+    nano /usr/local/share/dlbt_os/bza/bizon_app_v2/qml/components/Theme.qml
+    ```
+  </Step>
+  <Step title="Change the default value">
+    Find line 6 and change `true` to `false`:
+    ```qml
+    property bool darkMode: false
+    ```
+  </Step>
+  <Step title="Save and restart">
+    Save the file and restart Bizon App. All users who launch the app will now start in light mode.
+  </Step>
+  <Step title="Push to GitHub to roll out">
+    ```bash
+    cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+    git add qml/components/Theme.qml
+    git commit -m "Set light mode as default"
+    git push origin main
+    ```
+    Other workstations will pick up the change after running the app updater.
+  </Step>
+</Steps>
+
+## Typography and radius tokens
+
+In addition to colors, `Theme.qml` exposes typography and layout constants used throughout the app. These are read-only and the same in both modes.
+
+```qml
+// Typography
+readonly property string fontFamily: "Inter, SF Pro Display, Segoe UI, system-ui, sans-serif"
+readonly property string monoFont:   "JetBrains Mono, SF Mono, Consolas, monospace"
+
+// Border radius
+readonly property int radiusSmall:  6
+readonly property int radiusMedium: 10
+readonly property int radiusLarge:  16
+
+// Animation durations (milliseconds)
+readonly property int animFast:    150
+readonly property int animNormal:  250
+readonly property int animSlow:    400
+```

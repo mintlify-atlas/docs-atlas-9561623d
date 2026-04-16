@@ -1,0 +1,152 @@
+---
+title: "Choosing and configuring Ollama or Claude as your AI backend"
+description: "Bizon App supports two AI backends: a local Ollama instance and Anthropic Claude via the Bizon API server. Learn how to set up, switch between, and extend each."
+---
+
+Bizon App routes every chat request through the Bizon API server at `http://localhost:4000/api/diagnostic/chat`. The server then forwards the request to whichever backend is selected — a locally running Ollama instance or Anthropic Claude. You choose the backend per session from the **Support** tab; no restart is required to switch.
+
+<Tabs>
+  <Tab title="Ollama (default)">
+
+Ollama is the default backend. It runs entirely on the workstation, with no internet dependency for inference, and supports multiple models that you can install and switch between from within the app.
+
+#### How it works
+
+On startup, `ChatHandler` calls `http://localhost:11434/api/tags` to discover which models are installed. The list populates the model selector in the top bar. The first model returned becomes the active default.
+
+When you send a message, the app includes the selected model name in the API request body:
+
+```json
+{
+  "messages": [...],
+  "backend": "ollama",
+  "model": "llama3:8b",
+  "systemPrompt": "..."
+}
+```
+
+#### Installing a new model
+
+<Steps>
+  <Step title="Pull the model from the terminal">
+    ```bash
+    ollama pull <model-name>
+    ```
+    For example:
+    ```bash
+    ollama pull llama3:8b
+    ollama pull mistral
+    ollama pull codellama
+    ```
+    Download time depends on model size and network speed.
+  </Step>
+  <Step title="Refresh the model list in the app">
+    In Bizon App, open the **Support** tab and click the model selector or the refresh button. The app re-fetches `/api/tags` from Ollama and updates the dropdown with the newly installed model.
+  </Step>
+  <Step title="Select the model">
+    Choose the model from the dropdown. It takes effect on the next message you send — no restart required.
+  </Step>
+</Steps>
+
+#### Listing installed models
+
+```bash
+ollama list
+```
+
+#### Removing a model
+
+```bash
+ollama rm <model-name>
+```
+
+After removing a model, refresh the model list in the app to remove it from the selector.
+
+<Note>
+  Ollama must be running before you launch Bizon App. If Ollama is not available on port 11434, the model selector will be empty and chat requests will fail with a connection error.
+</Note>
+
+  </Tab>
+  <Tab title="Claude">
+
+Claude is Anthropic's hosted AI. Unlike Ollama, it requires an API key and sends requests to Anthropic's servers. The model used is determined by the Bizon API server configuration — you cannot select a specific Claude model from within the app.
+
+#### Prerequisites
+
+The `ANTHROPIC_API_KEY` environment variable must be set in the environment of the Bizon API server process before the server starts. This is a server-side setting.
+
+<Note>
+  The `ANTHROPIC_API_KEY` is managed by the workstation administrator. End users do not need to handle the key directly.
+</Note>
+
+#### Switching to Claude
+
+<Steps>
+  <Step title="Open the Support tab">
+    Click **Support** in the top bar to open the AI chat view.
+  </Step>
+  <Step title="Select Claude in the backend dropdown">
+    Find the backend selector (it shows **ollama** by default) and choose **claude** from the dropdown.
+  </Step>
+  <Step title="Send a message">
+    Type your diagnostic question. The app sends the request with `"backend": "claude"` and omits the `model` field — the server uses its configured default Claude model.
+  </Step>
+</Steps>
+
+When Claude is selected, the request body looks like this:
+
+```json
+{
+  "messages": [...],
+  "backend": "claude",
+  "systemPrompt": "..."
+}
+```
+
+No `model` field is included; the Bizon API server determines which Claude model to use.
+
+#### Switching back to Ollama
+
+Select **ollama** from the backend dropdown. The model field reappears and you can choose any installed local model.
+
+  </Tab>
+</Tabs>
+
+## Shared API endpoint
+
+Both backends communicate through a single endpoint:
+
+```
+http://localhost:4000/api/diagnostic/chat
+```
+
+The Bizon API server handles routing, system prompt injection, tool execution (SSH commands), and streaming the NDJSON response back to the app. You do not call Ollama or the Anthropic API directly from the desktop app.
+
+Responses are streamed as newline-delimited JSON events. The app processes event types including `status`, `command`, `command_done`, `result`, and `error` to update the chat view in real time.
+
+## Sudo password for privileged commands
+
+Some diagnostic commands require elevated privileges (for example, `ras-mc-ctl` for ECC error checks). The **Support** tab includes a **Sudo password** field. When filled in, the password is included in the API request:
+
+```json
+{
+  "sudoPassword": "••••••••"
+}
+```
+
+The server uses it to auto-elevate commands that need `sudo`. Leave the field empty if you do not need privileged diagnostics.
+
+<Note>
+  The sudo password is held in memory only for the current session. It is never written to disk or included in logs.
+</Note>
+
+## Backend comparison
+
+<CardGroup cols={2}>
+  <Card title="Ollama" icon="server">
+    Runs locally on port 11434. No internet required for inference. Supports multiple selectable models. Ideal for air-gapped or privacy-sensitive environments.
+  </Card>
+  <Card title="Claude" icon="cloud">
+    Hosted by Anthropic. Requires `ANTHROPIC_API_KEY` on the API server. Model is server-configured. Best for highest-quality responses when internet access is available.
+  </Card>
+</CardGroup>

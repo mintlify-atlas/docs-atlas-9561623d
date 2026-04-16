@@ -1,0 +1,226 @@
+---
+title: "Python backend classes: ChatHandler, EvalHandler, AppUpdater"
+description: "Complete signal, property, and slot reference for the three PySide6 QObject classes registered in the BizonBackend 1.0 QML module."
+---
+
+The backend layer consists of three `QObject` subclasses that encapsulate all network I/O, file access, and subprocess management. Each class is registered with `qmlRegisterType` in `main.py` and exposed to QML as a type inside the `BizonBackend 1.0` module. QML instantiates them as ordinary objects, calls their slots to trigger work, and reacts to their signals to update the UI.
+
+---
+
+## ChatHandler
+
+**Source:** `backend/chat_handler.py`  
+**QML type:** `ChatHandler` in `BizonBackend 1.0`  
+**API endpoint:** `http://localhost:4000/api/diagnostic/chat`
+
+`ChatHandler` manages the AI chat session. It maintains the conversation history, streams NDJSON responses from the Bizon diagnostic API, and emits fine-grained signals for every event type so the QML chat list can update incrementally.
+
+### Signals
+
+| Signal | Arguments | When emitted |
+|---|---|---|
+| `userMessageAdded` | `str` | User message appended to conversation |
+| `assistantMessageAdded` | `str` | Final AI response received |
+| `commandStarted` | `str command, int iteration` | AI begins running a tool/command |
+| `commandFinished` | `str command, int durationMs, str error` | Tool execution completes |
+| `statusChanged` | `str` | Intermediate status text from the API |
+| `errorOccurred` | `str` | Network or API error |
+| `usageInfo` | `str` | Usage summary string (tokens, commands, backend) |
+| `busyChanged` | — | `busy` property flipped |
+| `backendChanged` | — | Active backend changed |
+| `modelChanged` | — | Active Ollama model changed |
+| `sudoPasswordChanged` | — | Sudo password updated |
+| `systemPromptChanged` | — | In-memory system prompt changed |
+| `systemPromptSaved` | `bool success, str message` | Save-to-disk attempt completed |
+| `ollamaModelsChanged` | — | Ollama model list refreshed |
+
+### Properties
+
+| Property | Type | Notify signal |
+|---|---|---|
+| `busy` | `bool` | `busyChanged` |
+| `backend` | `str` | `backendChanged` |
+| `model` | `str` | `modelChanged` |
+| `sudoPassword` | `str` | `sudoPasswordChanged` |
+| `systemPrompt` | `str` | `systemPromptChanged` |
+| `systemPromptPath` | `str` | constant |
+| `ollamaModels` | `QVariantList` | `ollamaModelsChanged` |
+
+### Slots
+
+```python
+@Slot(str)
+def sendMessage(self, text: str) -> None:
+    """Append user message and POST the conversation to the API."""
+
+@Slot()
+def clearChat(self) -> None:
+    """Abort any in-flight request and clear conversation history."""
+
+@Slot(str)
+def setBackend(self, value: str) -> None:
+    """Switch active backend ('ollama' or 'claude')."""
+
+@Slot(str)
+def setModel(self, value: str) -> None:
+    """Select the active Ollama model by name."""
+
+@Slot(str)
+def setSudoPassword(self, value: str) -> None:
+    """Store the sudo password for privileged command elevation."""
+
+@Slot(str)
+def setSystemPrompt(self, text: str) -> None:
+    """Update the in-memory system prompt (does not write to disk)."""
+
+@Slot(str)
+def saveSystemPrompt(self, text: str) -> None:
+    """Write the system prompt to system_prompt.md and update memory."""
+
+@Slot()
+def reloadSystemPrompt(self) -> None:
+    """Re-read system_prompt.md from disk, e.g. after a git pull."""
+
+@Slot()
+def refreshModels(self) -> None:
+    """Re-fetch available Ollama models from http://localhost:11434/api/tags."""
+```
+
+### NDJSON event types
+
+The Bizon API streams newline-delimited JSON. `ChatHandler` handles each event type as follows:
+
+| `type` | Key fields | Signal emitted |
+|---|---|---|
+| `status` | `message` | `statusChanged(message)` |
+| `command` | `command`, `iteration` | `commandStarted(command, iteration)` |
+| `command_done` | `command`, `duration`, `error` | `commandFinished(command, duration, error)` |
+| `result` | `result`/`content`, `usage`, `backend`, `model` | `assistantMessageAdded(content)`, `usageInfo(summary)` |
+| `error` | `error` | `errorOccurred(error)` |
+
+### Request body
+
+```python
+body = {
+    "messages":     self._messages,   # full conversation history
+    "backend":      self._backend,    # "ollama" or "claude"
+    # optional fields:
+    "model":        self._model,      # Ollama only — omitted for Claude
+    "sudoPassword": self._sudo_password,
+    "systemPrompt": self._system_prompt,
+}
+```
+
+<Note>
+  `model` is only included when `backend == "ollama"`. The Claude backend selects its model from the server-side environment and ignores this field.
+</Note>
+
+---
+
+## EvalHandler
+
+**Source:** `backend/eval_handler.py`  
+**QML type:** `EvalHandler` in `BizonBackend 1.0`
+
+`EvalHandler` runs the same prompt against two model configurations simultaneously and reports results for side-by-side comparison. Each side ("A" or "B") is handled by an internal `_ModelSlot` instance that fires its own independent HTTP request.
+
+### Signals
+
+| Signal | Arguments | When emitted |
+|---|---|---|
+| `resultReady` | `str side, str text, str usage_json` | One side completes successfully |
+| `errorOccurred` | `str side, str text` | One side hits a network or API error |
+| `statusUpdate` | `str side, str text` | Intermediate status from one side |
+| `busyChanged` | — | `busy` flipped (both sides started or both finished) |
+| `ollamaModelsChanged` | — | Ollama model list refreshed |
+
+### Slots
+
+```python
+@Slot(str, str, str, str, str)
+def runComparison(
+    self,
+    prompt:   str,
+    backendA: str,
+    modelA:   str,
+    backendB: str,
+    modelB:   str,
+) -> None:
+    """Fire two concurrent API requests for sides A and B."""
+
+@Slot()
+def cancelComparison(self) -> None:
+    """Abort both in-flight requests immediately."""
+
+@Slot()
+def refreshModels(self) -> None:
+    """Re-fetch available Ollama models."""
+```
+
+### Usage stats returned in `usage_json`
+
+When a side completes, `resultReady` carries a JSON string with these fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `inputTokens` | `int` | Tokens in the prompt |
+| `outputTokens` | `int` | Tokens in the completion |
+| `totalTokens` | `int` | Sum of input and output tokens |
+| `toolCalls` | `int` | Number of tool/command executions |
+| `elapsedMs` | `int` | Wall-clock time in milliseconds |
+| `tokensPerSecond` | `float` | Output tokens ÷ elapsed seconds |
+
+<Note>
+  `EvalHandler` reuses the same system prompt loaded from `system_prompt.md` at startup. It does not expose a `setSystemPrompt` slot — the prompt is read once and sent with every comparison request.
+</Note>
+
+---
+
+## AppUpdater
+
+**Source:** `backend/updater.py`  
+**QML type:** `AppUpdater` in `BizonBackend 1.0`
+
+`AppUpdater` checks whether the local git checkout is behind `origin/main` and, if so, pulls the latest code and restarts the app. Each git operation runs as a `QProcess` so the UI stays responsive throughout.
+
+### Signals
+
+| Signal | Arguments | When emitted |
+|---|---|---|
+| `updateStarted` | — | `checkForUpdates()` called and update sequence begins |
+| `updateFinished` | `bool success, str message` | Update sequence completes (success or failure) |
+
+### Slots
+
+```python
+@Slot()
+def checkForUpdates(self) -> None:
+    """Begin the async update sequence (fetch → compare → pull → restart)."""
+```
+
+### Update sequence
+
+```
+Step 1 — git fetch origin
+        │  (exitCode != 0 → updateFinished(False, "Fetch failed…"))
+        ▼
+Step 2 — git rev-parse HEAD
+        │  → store local hash
+        ▼
+Step 3 — git rev-parse origin/main
+        │  → store remote hash
+        │  (hashes equal → updateFinished(True, "Already up to date."))
+        ▼
+Step 4 — git pull origin main
+        │  (exitCode != 0 → updateFinished(False, "Pull failed: …"))
+        ▼
+updateFinished(True, "Update complete! Restarting…")
+        │
+        ▼  (after 1500 ms)
+QProcess.startDetached("bash", ["-c", "source /home/bizon/anaconda3/bin/activate base && python3 main.py"])
+QCoreApplication.quit()
+```
+
+<Note>
+  The restart command activates the `base` conda environment before launching `python3 main.py`, matching the `.desktop` launcher behavior. The parent process calls `QCoreApplication.quit()` immediately after detaching the child so the old instance exits cleanly.
+</Note>

@@ -1,0 +1,75 @@
+---
+title: "Model evaluation: compare two AI models side by side"
+description: "Send one prompt to two model and backend combinations simultaneously, then compare response quality, token counts, elapsed time, and tokens per second."
+---
+
+The **Evaluate** tab lets you test one prompt against two different AI configurations at the same time. Both requests fire simultaneously and results appear side by side as they complete. Each panel shows the full response text along with a stats bar that breaks down input tokens, output tokens, total tokens, elapsed time, and tokens per second — giving you an objective basis for choosing between models or backends for a given task.
+
+## How to run a comparison
+
+<Steps>
+  <Step title="Open the Evaluate tab">
+    Click **Evaluate** in the top bar. You will see the Model A and Model B selector panels, a prompt input field, and a **Run** button.
+  </Step>
+  <Step title="Configure Model A">
+    In the **MODEL A** panel, choose a backend from the first dropdown:
+
+    - **Ollama** — select a locally installed model from the model dropdown that appears.
+    - **Claude** — no model selection needed; the server uses the API default.
+  </Step>
+  <Step title="Configure Model B">
+    In the **MODEL B** panel, choose a different backend or model. A common setup is Ollama on one side and Claude on the other, but you can also compare two different Ollama models.
+  </Step>
+  <Step title="Enter a prompt">
+    Type your prompt in the input field at the bottom of the selector row. The same prompt is sent to both models verbatim. Press **Enter** or click **Run** to start.
+  </Step>
+  <Step title="Review the results">
+    Both panels stream status updates while processing. When each model finishes, its result appears in the panel and the stats bar slides in at the bottom showing token and timing data.
+  </Step>
+</Steps>
+
+<Note>
+  The system prompt from `system_prompt.md` is applied to both sides of every comparison. Both models receive identical instructions, which ensures the comparison reflects genuine differences in model behavior rather than prompt handling differences.
+</Note>
+
+## Reading the stats bar
+
+Once a result is ready, a stats bar appears at the bottom of each panel:
+
+| Stat | Description |
+|---|---|
+| **INPUT** | Number of input tokens sent, including the system prompt and your message |
+| **OUTPUT** | Number of tokens generated in the response |
+| **TOTAL** | Combined input and output token count |
+| **TIME** | Wall-clock time from request start to last token received |
+| **TOK/S** | Output tokens divided by elapsed time — a measure of generation speed |
+
+<Tip>
+  TOK/S is the most useful metric for comparing local Ollama models. A higher value means faster generation for the same hardware. Claude's TOK/S reflects API network latency in addition to model speed.
+</Tip>
+
+## Common comparison setups
+
+**Ollama vs Claude**
+
+Set Model A to an Ollama model (for example, `llama3.2`) and Model B to Claude. This setup shows how a locally-run open model compares to a hosted API model for diagnostic accuracy and response quality.
+
+**Two Ollama models**
+
+Set both sides to Ollama and select different models. Useful for deciding which model to use day-to-day based on speed and quality trade-offs on your specific hardware.
+
+## Cancelling a comparison
+
+If both requests are taking too long, click the **Run** button area while the comparison is in progress to cancel. Internally, both in-flight network requests are aborted and the busy state is cleared. You can immediately start a new comparison after cancelling.
+
+## Starting a new comparison
+
+Click the **New** button (○ New) in the top-right of the Evaluate tab to clear all results and reset the prompt field. The model selectors retain their last-used configuration so you can run a follow-up comparison without reconfiguring.
+
+<Warning>
+  Clearing results with **New** is immediate and cannot be undone. Copy or note any response text you want to keep before starting a new comparison.
+</Warning>
+
+## Refreshing the model list
+
+If you install a new Ollama model while the app is running, click the ⟳ refresh button in the Evaluate tab header to re-fetch the model list from `http://localhost:11434/api/tags`. Both Model A and Model B dropdowns update immediately.

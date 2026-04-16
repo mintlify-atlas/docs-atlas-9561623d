@@ -1,0 +1,119 @@
+---
+title: "Install Bizon App on a Linux workstation"
+description: "Step-by-step instructions for setting up Bizon App on Linux, covering the pre-installed workstation path and a fresh clone from GitHub."
+---
+
+Bizon App ships pre-installed on Bizon workstations. If you are working on a fresh machine or need to reinstall, you can clone the repository and install Python dependencies in a few minutes. Both paths are covered below.
+
+<Tabs>
+  <Tab title="Pre-installed workstation">
+    On a standard Bizon workstation the app is already present at:
+
+    ```
+    /usr/local/share/dlbt_os/bza/bizon_app_v2/
+    ```
+
+    No installation is required. Proceed to the [quickstart](/quickstart) to launch the app.
+
+    <Tip>
+      If the directory is present but the app fails to start, confirm that PySide6 is installed in the active Python environment and that both Ollama (port 11434) and the Bizon API server (port 3456) are running.
+    </Tip>
+  </Tab>
+  <Tab title="Fresh install">
+    Follow the steps below to install Bizon App on a machine that does not already have it.
+
+    <Steps>
+      <Step title="Confirm Python 3.10+">
+        Bizon App requires Python 3.10 or later. On Bizon workstations the environment is managed with Anaconda. Activate your conda environment before proceeding.
+
+        ```bash
+        conda activate base
+        python3 --version
+        ```
+
+        The output should show `Python 3.10.x` or higher.
+      </Step>
+
+      <Step title="Navigate to the install directory">
+        The app must live under the standard path so the desktop entry and other tooling can find it.
+
+        ```bash
+        cd /usr/local/share/dlbt_os/bza/
+        ```
+
+        If the parent directories do not exist, create them first:
+
+        ```bash
+        sudo mkdir -p /usr/local/share/dlbt_os/bza/
+        ```
+      </Step>
+
+      <Step title="Clone the repository">
+        ```bash
+        git clone https://github.com/Gimel12/bizonapp_desktop_linux.git bizon_app_v2
+        ```
+
+        This creates the app directory at `/usr/local/share/dlbt_os/bza/bizon_app_v2/`.
+      </Step>
+
+      <Step title="Install Python dependencies">
+        ```bash
+        pip install PySide6 PySide6-WebEngine
+        ```
+
+        The `requirements.txt` in the repository pins `PySide6>=6.6.0` and `PySide6-Addons>=6.6.0`. Installing `PySide6-WebEngine` separately provides the embedded Chromium views used for the Guides, AI Catalog, and Support browser tabs.
+
+        <Note>
+          Run this command inside the conda environment you intend to use for launching the app. The desktop entry activates conda automatically, so the environment must contain these packages.
+        </Note>
+      </Step>
+
+      <Step title="Verify services are running">
+        Before launching, confirm that both required backend services are available:
+
+        - **Ollama** — should be listening on `http://localhost:11434`
+        - **Bizon API server** — should be listening at `http://localhost:3456` (installed at `/opt/bizon-api-server`)
+
+        ```bash
+        curl -s http://localhost:11434/api/tags | python3 -m json.tool
+        ```
+
+        A successful response lists your installed Ollama models. If the command fails, start Ollama before launching the app.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Desktop entry
+
+The application launcher (dock) entry is installed at:
+
+```
+/usr/share/applications/bizon_app.desktop
+```
+
+This desktop entry activates the conda environment and then runs `python3 main.py` from the install directory. If you move the app or change your conda setup, update the `Exec` line in this file accordingly.
+
+## What's installed
+
+After installation the directory structure looks like this:
+
+```
+bizon_app_v2/
+├── main.py                    # App entry point
+├── backend/
+│   ├── chat_handler.py        # AI chat backend
+│   ├── eval_handler.py        # Side-by-side model evaluation
+│   └── updater.py             # GitHub update mechanism
+├── qml/
+│   ├── Main.qml               # Root window and tab navigation
+│   ├── components/            # Reusable QML UI components
+│   └── views/                 # Chat and browser view QML
+├── system_prompt.md           # AI system prompt
+├── requirements.txt
+└── start_bizon_v2.sh          # Convenience launch script
+```
+
+## Next steps
+
+Once the app is installed and services are confirmed, continue to the [quickstart](/quickstart) to launch Bizon App and send your first AI diagnostic query.

@@ -1,0 +1,122 @@
+---
+title: "AI chat: run diagnostics with plain language questions"
+description: "Use the Support tab to ask your Bizon workstation diagnostic questions. BizonAI runs shell commands, streams results, and explains what it finds."
+---
+
+The **Support** tab gives you a conversational interface to your workstation's diagnostics. Type a plain language question — "What GPUs are installed?" or "Any memory errors?" — and BizonAI selects the right commands, runs them on your machine, and summarizes what it finds. Responses are streamed live and rendered with full markdown support: tables, code blocks, and inline code all display cleanly in the chat window.
+
+## Choose a backend
+
+Bizon App supports two AI backends, selectable from the **Backend** dropdown in the top bar whenever the Support tab is active.
+
+<Tabs>
+  <Tab title="Ollama">
+    Ollama runs models locally on your workstation. No internet connection or API key is required. The app queries `http://localhost:11434/api/tags` on startup to detect all installed models and populates the **Model** dropdown automatically.
+
+    Use the **Model** dropdown to select which Ollama model handles your request. Click the refresh button (⟳) next to the dropdown to re-fetch the model list after installing a new model with `ollama pull`.
+
+    <Note>
+      Ollama must be running on port 11434 before you start the app. On Bizon workstations, Ollama is started automatically at boot.
+    </Note>
+  </Tab>
+  <Tab title="Claude">
+    Claude uses the Anthropic API via the Bizon API server. Select **Claude** from the **Backend** dropdown — no model selection is needed, as the server uses the configured API default.
+
+    <Info>
+      Claude requires an `ANTHROPIC_API_KEY` set in the Bizon API server's environment. Contact your administrator if Claude responses fail with an authentication error.
+    </Info>
+  </Tab>
+</Tabs>
+
+## Send your first message
+
+<Steps>
+  <Step title="Open the Support tab">
+    Click **Support** in the top bar. The chat view opens with an empty state showing "BIZON AI — Diagnostic Assistant".
+  </Step>
+  <Step title="Select a backend">
+    In the top bar, choose **Ollama** or **Claude** from the **Backend** dropdown. If you choose Ollama, also pick a model from the **Model** dropdown.
+  </Step>
+  <Step title="Type your question">
+    Click the input field at the bottom of the chat view and type a diagnostic question. Press **Enter** or click the send button to submit.
+  </Step>
+  <Step title="Watch the response stream in">
+    The send button animates while the request is processing. Status messages appear first, followed by any diagnostic commands the AI decides to run. The final answer streams in as the model generates it.
+  </Step>
+</Steps>
+
+## Example questions
+
+These questions map directly to what BizonAI is trained to answer efficiently:
+
+| Question | What it checks |
+|---|---|
+| `What GPUs are installed?` | `nvidia-smi --query-gpu=name,memory.total --format=csv` |
+| `Check CPU temperature` | `sensors \| grep -E "Core\|Tctl"` |
+| `Any memory errors?` | `sudo ras-mc-ctl --summary` |
+| `Run a full diagnostic` | GPU, CPU, memory, disk, and error logs |
+
+<Tip>
+  Keep questions focused. BizonAI is tuned to use the minimum number of commands needed — broad questions like "tell me everything" may produce more output than you need.
+</Tip>
+
+## Tool execution and command status
+
+When the AI determines that running a command will help answer your question, it does so automatically using the `run_ssh_command` tool. Each command appears as a **CommandRow** in the chat:
+
+- A spinner indicates the command is running.
+- On completion, the row shows the command name and elapsed time.
+- If the command fails, the row is highlighted with an error indicator.
+
+You can follow command execution in real time — the AI reports status messages like "Checking GPU status…" as it works.
+
+## Token and command usage
+
+After each response, a usage line appears beneath the assistant message showing:
+
+- Total tokens consumed
+- Number of diagnostic commands run
+- The active backend and model name
+
+For example: `1,842 tokens  •  2 commands  •  ollama · llama3.2`
+
+## Sudo-enabled commands
+
+Some diagnostic commands require elevated privileges, such as `ras-mc-ctl` for ECC memory error checks. To enable these:
+
+1. Click the lock icon (🔒) in the input row to reveal the **Sudo Password** field.
+2. Enter your sudo password. The field is masked and the status indicator changes to **✓ Enabled**.
+3. The password is passed to the API server for the duration of the session. It is never stored to disk.
+
+<Warning>
+  Enter your sudo password only on a trusted machine. Clear the chat and close the sudo field when you are done with privileged diagnostics.
+</Warning>
+
+## Clear the conversation
+
+Click the **✕** button in the input row to clear the chat history and start a fresh conversation. The message history sent to the AI is also reset, so the next message begins without prior context.
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="What if no models appear in the Model dropdown?">
+    The app queries Ollama at `http://localhost:11434/api/tags` on startup. If the list is empty:
+
+    1. Confirm Ollama is running: `ollama list`
+    2. If Ollama is not running, start it: `ollama serve`
+    3. If no models are installed, pull one: `ollama pull llama3.2`
+    4. Click the ⟳ refresh button next to the Model dropdown to re-detect installed models.
+  </Accordion>
+  <Accordion title="How do I switch to Claude?">
+    Select **Claude** from the **Backend** dropdown in the top bar. The Model dropdown hides automatically — Claude uses the API default configured on the server. If you see a connection error, the Bizon API server may not have a valid `ANTHROPIC_API_KEY` set.
+  </Accordion>
+  <Accordion title="What does the system prompt do?">
+    Every request to the AI includes the contents of `system_prompt.md`. This file tells BizonAI how to behave: which commands to prefer, how to format answers, and how to limit command output. You can view and edit the system prompt from the **Configuration** section. Changes take effect immediately for the next message you send.
+  </Accordion>
+  <Accordion title="The AI says it cannot connect to the Bizon API — what do I do?">
+    The chat backend communicates with `http://localhost:4000/api/diagnostic/chat`. If you see "Cannot connect to Bizon API. Is the service running?", the Bizon API server is not running. The server binary is located at `/opt/bizon-api-server`. Contact your system administrator to start the service, or refer to [troubleshooting](/maintenance/troubleshooting) for more details.
+  </Accordion>
+  <Accordion title="A request timed out — did the AI finish?">
+    Requests time out after 120 seconds. If you see "Request timed out. The AI may still be processing.", the model may still be generating a response on the server side. Wait a moment, then try a shorter or more specific question. For very large diagnostic runs, consider asking targeted questions instead of a full diagnostic.
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,195 @@
+---
+title: "QML views and components reference for Bizon App"
+description: "Module registration, import patterns, and a full reference for every view and reusable component in the qml/views and qml/components directories."
+---
+
+The QML layer is split into two subdirectories under `qml/`: `views/` contains full-screen page layouts, and `components/` contains reusable atoms shared across those pages. Both directories register their types via a `qmldir` file so that any QML file in the project can import them with a single line. All components read design tokens from the `Theme` singleton, which means toggling `Theme.darkMode` re-renders the entire UI without any component needing to know about the change.
+
+## Module registration
+
+`qml/components/qmldir` registers the module name and maps each type to its file:
+
+```qml
+module components
+singleton Theme 1.0 Theme.qml
+TabButton        1.0 TabButton.qml
+NavButton        1.0 NavButton.qml
+UserMessage      1.0 UserMessage.qml
+AssistantMessage 1.0 AssistantMessage.qml
+CommandRow       1.0 CommandRow.qml
+StatusBubble     1.0 StatusBubble.qml
+ErrorBubble      1.0 ErrorBubble.qml
+UsageLine        1.0 UsageLine.qml
+PromptEditor     1.0 PromptEditor.qml
+```
+
+`qml/views/` has its own `qmldir` that registers `ChatView`, `BrowserView`, and `EvalView`.
+
+### Import pattern
+
+```qml
+import "components"   // gives access to Theme, TabButton, AssistantMessage, etc.
+import "views"        // gives access to ChatView, BrowserView, EvalView
+```
+
+These imports work because `main.py` adds `qml/` to the engine's import path:
+
+```python
+engine.addImportPath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "qml"))
+```
+
+---
+
+## Views
+
+Views are full-screen `Rectangle` items instantiated inside the `StackLayout` in `Main.qml`. The active view is selected by `StackLayout.currentIndex` based on the current tab.
+
+### ChatView (`qml/views/ChatView.qml`)
+
+The primary user interface. Contains a `ListView` backed by a `ListModel` (`chatModel`) that accumulates messages during a session. Signals from `ChatHandler` are connected via a `Connections` block; each signal appends the appropriate delegate to `chatModel`.
+
+The delegate `Loader` maps each model item's `type` field to a component:
+
+| `type` value | Delegate component |
+|---|---|
+| `"user"` | `UserMessage` |
+| `"assistant"` | `AssistantMessage` |
+| `"command"` | `CommandRow` |
+| `"status"` | `StatusBubble` |
+| `"error"` | `ErrorBubble` |
+| `"usage"` | `UsageLine` |
+
+The view also provides a collapsible sudo-password row and a fixed input bar with send, sudo-toggle, and clear buttons. The input is disabled while `chatHandler.busy` is `true`.
+
+### BrowserView (`qml/views/BrowserView.qml`)
+
+An embedded Chromium view powered by `QtWebEngine`. Loaded into tab index 0 of the `StackLayout`. Navigation controls (back, forward, reload, home) in the top nav bar call methods on this view directly from `Main.qml`.
+
+### EvalView (`qml/views/EvalView.qml`)
+
+Side-by-side model comparison view. Renders two result panels labeled **Model A** and **Model B**, each with its own backend/model selectors, a scrollable text area for the response, and a stats bar showing input tokens, output tokens, total tokens, elapsed time, and tokens-per-second once the request completes. A single shared prompt input fires both requests simultaneously via `evalHandler.runComparison(…)`.
+
+---
+
+## Components
+
+### Theme (`qml/components/Theme.qml`)
+
+`pragma Singleton` — a single shared instance accessed as `Theme` from any QML file that imports `"components"`.
+
+`Theme` exposes all design tokens as properties. Setting `Theme.darkMode` to `true` or `false` switches every dependent property at once because all color tokens are computed expressions:
+
+```qml
+pragma Singleton
+import QtQuick
+
+QtObject {
+    property bool darkMode: true
+
+    // Background palette
+    property color bgPrimary:   darkMode ? "#0a0a0a" : "#ffffff"
+    property color bgSecondary: darkMode ? "#111111" : "#f5f5f5"
+    property color bgTertiary:  darkMode ? "#1a1a1a" : "#e8e8e8"
+    // ... (bgCard, bgInput, bgHover, bgElevated)
+
+    // Text palette
+    property color textPrimary:   darkMode ? "#f0f0f0" : "#1a1a1a"
+    property color textSecondary: darkMode ? "#a0a0a0" : "#555555"
+    // ... (textTertiary, textMuted)
+
+    // Accent
+    property color accent:      "#2196F3"   // constant
+    property color accentLight: darkMode ? "#64B5F6" : "#1E88E5"
+    property color accentDim:   darkMode ? "#1565C0" : "#90CAF9"
+
+    // Semantic
+    property color success: darkMode ? "#34c759" : "#2da44e"
+    property color error:   darkMode ? "#ff453a" : "#d1242f"
+    property color warning: darkMode ? "#ffd60a" : "#bf8700"
+    property color info:    darkMode ? "#5ac8fa" : "#0969da"
+
+    // Typography
+    readonly property string fontFamily: "Inter, SF Pro Display, Segoe UI, system-ui, sans-serif"
+    readonly property string monoFont:   "JetBrains Mono, SF Mono, Consolas, monospace"
+
+    // Radius tokens
+    readonly property int radiusSmall:  6
+    readonly property int radiusMedium: 10
+    readonly property int radiusLarge:  16
+
+    // Animation durations (ms)
+    readonly property int animFast:   150
+    readonly property int animNormal: 250
+    readonly property int animSlow:   400
+}
+```
+
+`Theme` also exposes a full set of `htmlTextColor`, `htmlCodeBg`, `htmlTableBorder`, and similar string properties used by `AssistantMessage` when building inline HTML for Qt's rich-text renderer.
+
+---
+
+### AssistantMessage (`qml/components/AssistantMessage.qml`)
+
+Renders an AI response as rich HTML. Accepts a single `messageText` string property and converts it to Qt rich text via the `mdToRich()` JavaScript function before passing it to a `Text` element with `textFormat: Text.RichText`.
+
+`mdToRich` handles:
+
+- Fenced code blocks (` ``` `) — rendered as monospace table cells
+- Markdown tables (`| … |`) — converted to HTML `<table>` elements
+- ATX headings (`#` through `####`)
+- Bullet lists (`-` or `*`)
+- Numbered lists
+- Horizontal rules (`---`)
+- Plain paragraphs
+
+Inline formatting via `inlineFormat()`:
+
+- Inline code (`` ` `` … `` ` ``) — styled span with `htmlInlineCodeBg`/`htmlInlineCodeFg`
+- Bold (`**…**`)
+- Italic (`*…*`)
+
+All colors are read from `Theme` at render time, so the rendered HTML updates automatically when `darkMode` changes.
+
+---
+
+### Component reference
+
+| Component | Key property/ies | Purpose |
+|---|---|---|
+| `UserMessage` | `messageText: str` | Right-aligned user message bubble |
+| `AssistantMessage` | `messageText: str` | Full-width AI response with markdown-to-HTML rendering |
+| `CommandRow` | `command: str`, `isRunning: bool`, `hasError: bool`, `durationMs: int` | Displays a tool execution row with running/done/error state and elapsed time |
+| `StatusBubble` | `statusText: str` | Ephemeral loading or thinking indicator; replaced when the next message arrives |
+| `ErrorBubble` | `errorText: str` | Error message display in the chat list |
+| `UsageLine` | `usageText: str` | Token count, command count, and backend name summary line after a response |
+| `TabButton` | `tabLabel: str`, `tabIndex: int`, `isActive: bool` | Top bar tab; emits `tabClicked(index)` signal |
+| `NavButton` | `icon: str` | Single browser navigation button (back, forward, reload, home) |
+| `PromptEditor` | — | Full-screen system prompt editor; calls `chatHandler.saveSystemPrompt(text)` and is only shown to admin users |
+
+---
+
+## Adding a new component
+
+<Steps>
+  <Step title="Create the QML file">
+    Add your file to `qml/components/`, for example `qml/components/MyWidget.qml`.
+  </Step>
+  <Step title="Register it in qmldir">
+    Open `qml/components/qmldir` and add a line:
+
+    ```
+    MyWidget 1.0 MyWidget.qml
+    ```
+  </Step>
+  <Step title="Use it anywhere">
+    Any QML file that already imports `"components"` can now use `MyWidget { … }` without any further imports.
+
+    ```qml
+    import "components"
+
+    MyWidget {
+        someProperty: "value"
+    }
+    ```
+  </Step>
+</Steps>

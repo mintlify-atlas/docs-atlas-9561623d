@@ -1,0 +1,85 @@
+---
+title: "Keeping Bizon App current with the latest changes"
+description: "Update Bizon App directly from the UI with a single click, or run git pull from the terminal — the app restarts automatically after every update."
+---
+
+Bizon App ships updates through a Git repository, so keeping your installation current is as simple as pulling the latest commit from `origin/main`. The built-in `AppUpdater` handles the entire process in the background — fetching, comparing hashes, pulling, and restarting — without you ever leaving the app. If you prefer the terminal, a one-line `git pull` achieves the same result.
+
+## Update from the app or terminal
+
+<Tabs>
+  <Tab title="Update from app">
+    Click the **↻ Update** button in the top bar. `AppUpdater` runs four steps automatically and either reports that you are already up to date or applies the changes and restarts.
+
+    <Warning>
+      The app restarts automatically after a successful update. Save any work in progress before clicking **↻ Update**.
+    </Warning>
+
+    <Steps>
+      <Step title="Fetch from origin">
+        `AppUpdater` runs `git fetch origin` to download the latest refs from the remote without modifying your working tree. If the fetch fails (for example, no internet connection), the process stops and displays **"Fetch failed. Check your internet connection."**
+      </Step>
+      <Step title="Read the local commit hash">
+        The updater runs `git rev-parse HEAD` to capture the SHA of your current local commit.
+      </Step>
+      <Step title="Read the remote commit hash">
+        The updater runs `git rev-parse origin/main` to capture the SHA of the latest commit on `main`. If the two hashes match, the update finishes with the message **"Already up to date."** and no further action is taken.
+      </Step>
+      <Step title="Pull and restart">
+        When the hashes differ, the updater runs `git pull origin main`. On success, you see **"Update complete! Restarting..."** and the app relaunches automatically after 1.5 seconds. If the pull fails, the error output from `git` is shown in the status area.
+      </Step>
+    </Steps>
+
+    After restart, `ChatHandler` reloads `system_prompt.md` from disk so the AI immediately uses the updated system prompt without any manual intervention.
+  </Tab>
+  <Tab title="Update from terminal">
+    Run the following commands in a terminal to pull the latest changes manually:
+
+    <Steps>
+      <Step title="Navigate to the app directory">
+        ```bash
+        cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+        ```
+      </Step>
+      <Step title="Pull the latest changes">
+        ```bash
+        git pull origin main
+        ```
+      </Step>
+      <Step title="Restart the app">
+        Close and relaunch Bizon App from the desktop dock or by running:
+
+        ```bash
+        python3 main.py
+        ```
+
+        The updated `system_prompt.md` is read from disk at startup automatically.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Push your own changes (admins and developers)
+
+If you have modified the app — for example, editing `system_prompt.md` or adding a QML component — push your changes to GitHub so that all other workstations can receive them via the **↻ Update** button.
+
+<Steps>
+  <Step title="Stage your changes">
+    ```bash
+    cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+    git add -A
+    ```
+  </Step>
+  <Step title="Commit with a descriptive message">
+    ```bash
+    git commit -m "description of your changes"
+    ```
+  </Step>
+  <Step title="Push to origin">
+    ```bash
+    git push origin main
+    ```
+  </Step>
+</Steps>
+
+Once pushed, any user who clicks **↻ Update** will receive your changes on their next update check.

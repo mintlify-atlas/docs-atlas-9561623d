@@ -1,0 +1,101 @@
+---
+title: "Deploy updates to all Bizon workstations via git"
+description: "Push code changes to GitHub and let users pull them with the in-app Update button — covers the git workflow, AppUpdater mechanism, and restart sequence."
+---
+
+The Bizon App uses a git-based distribution model: you commit and push changes to the `main` branch on GitHub, and every workstation pulls those changes the next time the user clicks **↻ Update** in the top bar. This applies to all app code, QML files, Python backends, and the `system_prompt.md` file that controls AI behavior. There is no build step and no package to distribute — the running app is the repository checkout.
+
+<Warning>
+All users will receive your changes the next time they click **↻ Update**. Pushing broken code to `main` will deliver a broken app to every workstation. Always test locally before pushing.
+</Warning>
+
+## Deployment workflow
+
+<Steps>
+
+<Step title="Make and test your changes locally">
+
+Run the app locally and verify your changes work end-to-end:
+
+```bash
+cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+python3 main.py
+```
+
+Check that the app starts without errors, the affected feature behaves as expected, and no other tabs or views are broken.
+
+</Step>
+
+<Step title="Commit and push to main">
+
+From the repository directory:
+
+```bash
+git add -A
+git commit -m "description of changes"
+git push origin main
+```
+
+Use a clear commit message — it's the only record of what changed for other developers and for diagnosing issues if a bad update reaches users.
+
+</Step>
+
+<Step title="Users click ↻ Update">
+
+Users open the app and click **↻ Update** in the top bar. The `AppUpdater` class handles the rest automatically in the background. A status message appears below the top bar while the update runs.
+
+No terminal access or manual commands are needed on the user's side.
+
+</Step>
+
+<Step title="App restarts with the new version">
+
+After a successful pull, the app restarts itself automatically within 1.5 seconds. The user sees the updated version without any additional steps.
+
+</Step>
+
+</Steps>
+
+## How AppUpdater works
+
+The `AppUpdater` class (`backend/updater.py`) runs all git operations asynchronously via `QProcess` so the UI stays responsive. The sequence is:
+
+1. **`git fetch origin`** — Download the latest ref data from GitHub without changing local files.
+2. **`git rev-parse HEAD`** — Read the local commit hash.
+3. **`git rev-parse origin/main`** — Read the remote commit hash.
+4. **Compare hashes** — If they match, emit `updateFinished(true, "Already up to date.")` and stop. If they differ, continue.
+5. **`git pull origin main`** — Merge the remote changes into the working tree.
+6. **Restart** — On success, schedule a restart after 1500 ms.
+
+The restart command replicates the same environment as the desktop launcher:
+
+```python
+cmd = (
+    "source /home/bizon/anaconda3/bin/activate base && "
+    f"cd {APP_DIR} && python3 main.py"
+)
+QProcess.startDetached("bash", ["-c", cmd], APP_DIR)
+QCoreApplication.quit()
+```
+
+This ensures the new process inherits the correct conda environment, matching how the app normally launches.
+
+## Distributing system prompt changes
+
+`system_prompt.md` is a version-controlled file in the repository. It is read on every AI chat request and sent as the system message to Ollama or Claude. To update the AI's behavior for all workstations:
+
+1. Edit `system_prompt.md` locally.
+2. Test that the AI responds as intended.
+3. Commit and push:
+
+```bash
+git add system_prompt.md
+git commit -m "update system prompt: describe the change"
+git push origin main
+```
+
+Users pull the change through the normal **↻ Update** flow — no special handling is needed.
+
+<Tip>
+Keep `system_prompt.md` changes in separate commits from code changes. This makes it easier to revert prompt adjustments without also reverting unrelated code.
+</Tip>

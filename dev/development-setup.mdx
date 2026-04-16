@@ -1,0 +1,131 @@
+---
+title: "Set up a local Bizon App development environment"
+description: "Clone the repo, install Python and PySide6 dependencies, configure environment variables, and run Bizon App locally for active development and testing."
+---
+
+Getting a working development environment for the Bizon App takes just a few minutes on any Ubuntu 20.04+ workstation. The app is a Qt 6 / QML desktop application driven by Python, so you need a compatible Python version, the PySide6 bindings, and both Ollama and the Bizon API server running locally before the app will function fully.
+
+<Steps>
+
+<Step title="Clone the repository">
+
+The app is pre-installed on Bizon workstations at `/usr/local/share/dlbt_os/bza/bizon_app_v2/`. For a fresh development clone, place it in the same path so the updater and desktop launcher resolve correctly:
+
+```bash
+cd /usr/local/share/dlbt_os/bza/
+git clone https://github.com/Gimel12/bizonapp_desktop_linux.git bizon_app_v2
+```
+
+If you only need a local scratch clone (not tied to the system launcher), any directory works:
+
+```bash
+git clone https://github.com/Gimel12/bizonapp_desktop_linux.git
+cd bizonapp_desktop_linux
+```
+
+</Step>
+
+<Step title="Install Python 3.10+">
+
+The app requires Python 3.10 or later. Verify your version:
+
+```bash
+python3 --version
+```
+
+If you are using Anaconda, activate the base environment first:
+
+```bash
+source ~/anaconda3/bin/activate base
+```
+
+</Step>
+
+<Step title="Install Python dependencies">
+
+Install the required packages from `requirements.txt`:
+
+```bash
+pip install -r requirements.txt
+```
+
+The file pins:
+
+```
+PySide6>=6.6.0
+PySide6-Addons>=6.6.0
+```
+
+If you need to install them manually (e.g., into a specific environment):
+
+```bash
+pip install "PySide6>=6.6.0" "PySide6-Addons>=6.6.0" PySide6-WebEngine
+```
+
+<Note>
+`PySide6-WebEngine` provides the embedded Chromium browser used by the Home, Guides, AI Catalog, BizonROS, and Support tabs. Without it the app will fail to load.
+</Note>
+
+</Step>
+
+<Step title="Set environment variables">
+
+These variables must be set before starting the app. They force Qt to use desktop OpenGL instead of Vulkan, which avoids extremely slow software rendering on NVIDIA hardware. They are already set automatically inside `main.py`, but you can also export them in your shell for clarity:
+
+```bash
+export QSG_RHI_BACKEND=opengl
+export QT_OPENGL=desktop
+```
+
+</Step>
+
+<Step title="Start the required services">
+
+The app depends on two local services:
+
+- **Ollama** — AI inference server, expected at `http://localhost:11434`. Start it with:
+
+  ```bash
+  ollama serve
+  ```
+
+- **Bizon API Server** — expected at `http://localhost:3456`. It is installed at `/opt/bizon-api-server` on Bizon workstations. Start it according to its own service instructions.
+
+<Note>
+The app loads without these services running, but AI chat and diagnostic features will not function until both are available.
+</Note>
+
+</Step>
+
+<Step title="Run the app">
+
+From the repository root:
+
+```bash
+python3 main.py
+```
+
+Or, if you're working from the system install path:
+
+```bash
+cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+python3 main.py
+```
+
+The Qt window should appear. The top bar displays tabs for Home, Guides, AI Catalog, BizonROS, Support (chat), and Evaluate.
+
+</Step>
+
+</Steps>
+
+## Environment variable reference
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `QSG_RHI_BACKEND` | `opengl` | Forces Qt Scene Graph to use OpenGL instead of Vulkan |
+| `QT_OPENGL` | `desktop` | Uses desktop OpenGL (not ANGLE or software) |
+| `ANTHROPIC_API_KEY` | Your key | Required to use the Claude backend for AI chat |
+
+<Tip>
+The `ANTHROPIC_API_KEY` variable is only needed if you want to test the Claude backend. The Ollama backend works without it.
+</Tip>

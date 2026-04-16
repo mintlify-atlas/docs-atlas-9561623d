@@ -1,0 +1,93 @@
+{
+  "projectType": "saas",
+  "projectName": "Bizon App",
+  "projectDescription": "A Qt 6 / QML desktop application for Bizon AI workstations that provides an integrated diagnostic hub with AI chat support, embedded resource guides, and one-click app updates.",
+  "theme": "almond",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "User Guide",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/ai-chat",
+              "features/browser-views",
+              "features/model-evaluation"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/system-prompt",
+              "configuration/ai-backends",
+              "configuration/theming"
+            ]
+          },
+          {
+            "group": "Maintenance",
+            "pages": [
+              "maintenance/updating",
+              "maintenance/troubleshooting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Developer Guide",
+        "groups": [
+          {
+            "group": "Architecture",
+            "pages": [
+              "dev/overview",
+              "dev/backend",
+              "dev/qml-components"
+            ]
+          },
+          {
+            "group": "Contributing",
+            "pages": [
+              "dev/development-setup",
+              "dev/adding-components",
+              "dev/deploying-updates"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "AI Chat with Ollama and Claude backends for workstation diagnostics",
+    "Ollama model selector with auto-detection of installed models",
+    "Side-by-side model evaluation (EvalView) for comparing AI responses",
+    "Embedded Chromium browser with tabbed views for Notion guides and NVIDIA AI Catalog",
+    "One-click app updates via GitHub git pull",
+    "Dark/light mode toggle with dynamic theming",
+    "Tool execution — AI can run diagnostic commands on the workstation",
+    "Rich markdown rendering for AI responses (tables, code blocks, badges)"
+  ],
+  "publicApiSurface": [
+    "ChatHandler.sendMessage(text: str)",
+    "ChatHandler.clearChat()",
+    "ChatHandler.setBackend(value: str)",
+    "ChatHandler.setModel(value: str)",
+    "ChatHandler.saveSystemPrompt(text: str)",
+    "ChatHandler.reloadSystemPrompt()",
+    "ChatHandler.refreshModels()",
+    "EvalHandler.runComparison(prompt, backendA, modelA, backendB, modelB)",
+    "EvalHandler.cancelComparison()",
+    "AppUpdater.checkForUpdates()",
+    "POST http://localhost:4000/api/diagnostic/chat"
+  ]
+}

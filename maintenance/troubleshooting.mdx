@@ -1,0 +1,113 @@
+---
+title: "Diagnosing and fixing common Bizon App problems"
+description: "Step-by-step fixes for connection errors, missing Ollama models, rendering issues, startup failures, and unresponsive AI backends in Bizon App."
+---
+
+Most problems in Bizon App trace back to one of three root causes: a dependent service that is not running (the Bizon API server or Ollama), an environment variable that is missing or overridden, or a Python/Qt version mismatch. The issues below cover the errors you are most likely to encounter, along with their causes and the fastest path to a fix.
+
+<AccordionGroup>
+  <Accordion title="Cannot connect to Bizon API">
+    **Cause:** `ChatHandler` sends all chat requests to `http://localhost:4000/api/diagnostic/chat`. If the Bizon API server is not running or is bound to a different port, every message returns a `ConnectionRefusedError` and the chat UI shows **"Cannot connect to Bizon API. Is the service running?"**
+
+    **Fix:** Confirm the API server is running and listening on port 4000:
+
+    ```bash
+    curl -s http://localhost:4000/api/diagnostic/chat || echo "API not reachable"
+    ```
+
+    Start or restart the server if needed. The server binary is located at `/opt/bizon-api-server`. Contact your system administrator if you do not have permissions to restart services.
+  </Accordion>
+
+  <Accordion title="No models appear in the Ollama model selector">
+    **Cause:** On startup, `ChatHandler` fetches the model list from `http://localhost:11434/api/tags`. If Ollama is not running, the request fails silently and the model selector remains empty.
+
+    **Fix:** Check whether Ollama is running and has models installed:
+
+    <Tip>
+      Run `ollama list` to see all locally installed models. If the list is empty, pull a model with `ollama pull <model-name>` before starting Bizon App.
+    </Tip>
+
+    ```bash
+    ollama list
+    ```
+
+    If the command is not found or returns a connection error, start Ollama:
+
+    ```bash
+    ollama serve
+    ```
+
+    Then click **Refresh** in the model selector or restart Bizon App to trigger a fresh model fetch.
+  </Accordion>
+
+  <Accordion title="Request timed out">
+    **Cause:** `ChatHandler` sets a 120-second transfer timeout on every API request. Large queries — particularly those that trigger many tool executions or generate long responses — can occasionally exceed this threshold. The error message reads **"Request timed out. The AI may still be processing."**
+
+    **Fix:** Wait a moment and then send the same message again. For very large queries, break them into smaller follow-up questions to stay within the timeout window. If timeouts occur frequently on routine queries, check the load on the API server.
+  </Accordion>
+
+  <Accordion title="Slow rendering or black screen on startup">
+    **Cause:** Qt 6 defaults to the Vulkan rendering backend on Linux. On NVIDIA hardware without a proper Vulkan driver setup, Qt falls back to extremely slow software rendering, which can produce a black or unresponsive window.
+
+    <Warning>
+      Do not remove or override the `QSG_RHI_BACKEND` and `QT_OPENGL` environment variables in `main.py`. These settings force hardware-accelerated OpenGL and prevent the Vulkan software fallback that causes the black screen.
+    </Warning>
+
+    **Fix:** Verify that the following lines are present at the top of `main.py`, before any Qt imports:
+
+    ```python
+    os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
+    os.environ.setdefault("QT_OPENGL", "desktop")
+    ```
+
+    If you are launching the app from a script or `.desktop` file that sets conflicting `QSG_RHI_BACKEND` values, remove those overrides so `main.py` controls the rendering backend.
+  </Accordion>
+
+  <Accordion title="App fails to start — QML load error">
+    **Cause:** If Python or PySide6 are missing or the wrong version, the QML engine fails to initialize and the app exits with **"Failed to load QML. Check for errors above."** printed to stderr.
+
+    **Fix:** Check your Python and PySide6 versions:
+
+    <Tip>
+      Run these commands to verify your environment before diagnosing further:
+      ```bash
+      python3 --version
+      python3 -c "import PySide6; print(PySide6.__version__)"
+      ```
+    </Tip>
+
+    Bizon App requires Python 3.10 or higher and a compatible PySide6 build. If PySide6 is missing, install it:
+
+    ```bash
+    pip install PySide6 PySide6-WebEngine
+    ```
+
+    If the error persists, check the terminal output for a specific QML syntax error — it will name the file and line number that failed to parse.
+  </Accordion>
+
+  <Accordion title="Update fails">
+    **Cause:** The **↻ Update** button runs `git fetch origin` as its first step. If there is no internet connection, the fetch fails immediately. A misconfigured git remote (for example, pointing to a private repository with invalid credentials) also causes this step to fail.
+
+    **Fix:** Confirm connectivity and check the git remote configuration:
+
+    ```bash
+    cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+    git remote -v
+    git fetch origin
+    ```
+
+    If `git fetch` returns a permission error, verify that your SSH key or HTTPS credentials are valid for the repository at `https://github.com/Gimel12/bizonapp_desktop_linux`.
+  </Accordion>
+
+  <Accordion title="Claude not responding">
+    **Cause:** The Claude backend requires an `ANTHROPIC_API_KEY` environment variable to be set on the Bizon API server process. If the key is absent or expired, the server cannot authenticate with the Anthropic API and returns an error.
+
+    **Fix:** Confirm that `ANTHROPIC_API_KEY` is set in the API server's environment:
+
+    ```bash
+    echo $ANTHROPIC_API_KEY
+    ```
+
+    If the variable is empty, set it in the server's environment configuration (for example, a systemd unit file or a `.env` file used by the server process) and restart the server. The key is managed on the server side — you do not need to set it on the workstation running Bizon App.
+  </Accordion>
+</AccordionGroup>

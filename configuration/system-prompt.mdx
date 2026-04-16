@@ -1,0 +1,118 @@
+---
+title: "Editing the BizonAI system prompt for your team"
+description: "The system prompt defines how the AI assistant behaves for every user. Learn where it lives, how to edit it, and how changes roll out across workstations."
+---
+
+The system prompt is the set of instructions sent to the AI with every chat request. It shapes how BizonAI responds — what commands it runs, how concise it is, and what role it plays. Because the prompt is a plain Markdown file under version control, any admin can update it in a text editor or through the in-app editor, then push to GitHub to distribute the change to every workstation automatically.
+
+## Where the file lives
+
+The prompt is stored at:
+
+```
+/usr/local/share/dlbt_os/bza/bizon_app_v2/system_prompt.md
+```
+
+This path is also displayed in the header of the in-app PromptEditor so you can confirm which file is active.
+
+## Current prompt content
+
+The default prompt shipped with Bizon App reads:
+
+```markdown
+You are BizonAI, a hardware diagnostic assistant built into the Bizon Tech app.
+You help users diagnose and troubleshoot their Bizon AI workstations and GPU servers.
+
+IMPORTANT: Use the MINIMUM number of commands needed to answer the user's question. Do NOT run unrelated commands.
+
+Examples:
+- "What GPUs are installed?" → Just run: nvidia-smi --query-gpu=name,memory.total --format=csv
+- "Check CPU temp" → Just run: sensors | grep -E "Core|Tctl"
+- "Any memory errors?" → Just run: sudo ras-mc-ctl --summary 2>/dev/null || echo "Not available"
+- "Full diagnostic" → Run comprehensive checks (GPU, CPU, memory, storage, errors)
+
+Command reference (use only what's needed):
+- GPU info: nvidia-smi or nvidia-smi --query-gpu=name,memory.total,temperature.gpu --format=csv
+- CPU info: lscpu | grep -E "Model|Core|Thread"
+- CPU temp: sensors | grep -E "Core|Tctl|temp"
+- Memory: free -h
+- ECC errors: sudo ras-mc-ctl --summary 2>/dev/null
+- Disk space: df -h | grep -v tmpfs
+- Errors: dmesg | grep -iE "error|fail" | tail -20
+- PCI devices: lspci | grep -iE "nvidia|vga|nvme"
+
+EFFICIENCY RULES:
+1. Answer simple info questions with 1-2 commands max
+2. Use grep/head/tail to limit output size
+3. Only run error/log checks if user asks about errors or "full diagnostic"
+4. Combine related checks into single commands when possible
+5. Keep your responses concise — this is a desktop app with limited screen space
+
+You have access to the run_ssh_command tool to execute commands on the workstation. Use it to gather information and diagnose issues.
+
+After running commands, provide a clear summary of findings with any issues highlighted.
+```
+
+## Efficiency rules explained
+
+The five efficiency rules in the prompt are intentional constraints that keep the AI responsive:
+
+| Rule | Purpose |
+|------|---------|
+| 1–2 commands for simple questions | Avoids unnecessary tool calls that slow down responses |
+| `grep`/`head`/`tail` to limit output | Keeps API payloads small and responses readable |
+| Error/log checks only on request | Prevents noisy output for routine queries |
+| Combine related checks | Reduces round-trips for compound diagnostics |
+| Concise responses | Fits the limited screen real estate of the desktop app |
+
+## How to edit via terminal
+
+<Steps>
+  <Step title="Open the file in a text editor">
+    ```bash
+    nano /usr/local/share/dlbt_os/bza/bizon_app_v2/system_prompt.md
+    ```
+    Any text editor works — `nano`, `vim`, VS Code, etc.
+  </Step>
+  <Step title="Make your changes">
+    Edit the instructions, add new command examples, or update the efficiency rules to match your team's workflows. Keep the file in plain Markdown.
+  </Step>
+  <Step title="Save the file">
+    In `nano`: press `Ctrl+O` then `Enter` to save, then `Ctrl+X` to exit.
+  </Step>
+  <Step title="Reload or restart the app">
+    If the app is open, click **Reload** in the PromptEditor, or restart the app. The new prompt takes effect immediately for all subsequent chat requests.
+  </Step>
+  <Step title="Push to GitHub to roll out to all workstations">
+    ```bash
+    cd /usr/local/share/dlbt_os/bza/bizon_app_v2
+    git add system_prompt.md
+    git commit -m "Update system prompt: <brief description>"
+    git push origin main
+    ```
+    Users on other workstations will receive the updated prompt the next time they click **↻ Update** in the app.
+  </Step>
+</Steps>
+
+## How to edit via the in-app PromptEditor
+
+The PromptEditor is a full-screen overlay available to admins. To open it, look for the **⚙ System Prompt** option in the app (access is restricted to admin users).
+
+Inside the editor you can:
+
+- **Edit** the prompt directly in the monospace text area
+- **Save** changes to disk using the **✔ Save** button (active only when there are unsaved changes)
+- **Reload** the prompt from disk using the **⟳ Reload** button — useful after a `git pull`
+- See the character count and the active file path in the header
+
+The editor calls `saveSystemPrompt()` on the Python backend, which writes the file and updates the in-memory copy immediately. Clicking **Reload** calls `reloadSystemPrompt()`, which re-reads the file from disk without restarting the app.
+
+<Warning>
+  Changes saved locally only affect the current workstation. To update all workstations, commit `system_prompt.md` and push to GitHub. Any admin who pushes a change affects every user as soon as they run the app updater.
+</Warning>
+
+## Automatic reload after updates
+
+When the app updater runs a `git pull`, `system_prompt.md` is updated on disk along with the rest of the codebase. The app exposes `reloadSystemPrompt()` so the new prompt can be loaded without a restart — the PromptEditor's **Reload** button triggers this slot directly.
+
+If you update the prompt as part of a larger code push, instruct users to click **↻ Update** in the top bar and then reload the prompt (or restart the app) to pick up the new instructions.
